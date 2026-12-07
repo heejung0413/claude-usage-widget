@@ -1,0 +1,4 @@
+// Signing settings shared by both targets.
+// Put your own Apple team ID in Config/Local.xcconfig (not committed):
+//   DEVELOPMENT_TEAM = ABCDE12345
+#include? "Local.xcconfig"

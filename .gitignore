@@ -1,0 +1,6 @@
+build/
+build.log
+ClaudeUsage.xcodeproj/
+Config/Local.xcconfig
+.DS_Store
+xcuserdata/
