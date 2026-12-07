@@ -58,9 +58,36 @@ final class UsageModel: ObservableObject {
         return "5h \(percentText(snapshot.fiveHour)) · 주 \(percentText(snapshot.sevenDay))"
     }
 
-    func textBar(_ window: UsageWindow?) -> String {
-        let filled = Int(((window?.percent(at: now) ?? 0) / 10).rounded())
-        return String(repeating: "█", count: filled) + String(repeating: "░", count: 10 - filled)
+    /// Claude's brand orange (#D97757).
+    static let claudeOrange = NSColor(srgbRed: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255, alpha: 1)
+
+    /// A coloured bar for one row of the menu.
+    func menuBar(_ window: UsageWindow?) -> NSImage {
+        let percent = window?.percent(at: now) ?? 0
+        let size = NSSize(width: 90, height: 12)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let track = NSRect(x: 0, y: 1, width: size.width, height: 10)
+            NSColor.labelColor.withAlphaComponent(0.15).setFill()
+            NSBezierPath(roundedRect: track, xRadius: 5, yRadius: 5).fill()
+            if percent > 0 {
+                UsageModel.claudeOrange.setFill()
+                let fill = NSRect(x: 0, y: 1, width: max(10, track.width * percent / 100), height: 10)
+                NSBezierPath(roundedRect: fill, xRadius: 5, yRadius: 5).fill()
+            }
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    func rowText(_ name: String, _ window: UsageWindow?) -> String {
+        "\(name)  \(percentText(window))   \(resetText(window))"
+    }
+
+    func shortDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "M/d HH:mm"
+        return formatter.string(from: date)
     }
 
     /// One wide bar for the menu bar: the 5-hour limit only.
@@ -105,9 +132,7 @@ final class UsageModel: ObservableObject {
     func resetText(_ window: UsageWindow?) -> String {
         guard let window, let reset = window.resetsAt else { return "" }
         if window.hasReset(at: now) { return "초기화됨" }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "M/d HH:mm"
-        return "\(formatter.string(from: reset)) · \(remainingText(until: reset))"
+        return "\(shortDate(reset)) · \(remainingText(until: reset))"
     }
 
     func remainingText(until reset: Date) -> String {
@@ -125,16 +150,29 @@ final class UsageModel: ObservableObject {
 struct ClaudeUsageApp: App {
     @StateObject private var model = UsageModel()
 
+    /// One limit as a menu row. A button, so the menu draws it in full colour; pressing it opens the usage page.
+    private func usageRow(_ name: String, _ window: UsageWindow?) -> some View {
+        Button {
+            model.openUsageSettings()
+        } label: {
+            Label {
+                Text(model.rowText(name, window))
+            } icon: {
+                Image(nsImage: model.menuBar(window))
+            }
+        }
+    }
+
     var body: some Scene {
         MenuBarExtra {
             if let snapshot = model.snapshot {
-                Text("5시간 한도  \(model.textBar(snapshot.fiveHour))  \(model.percentText(snapshot.fiveHour))   \(model.resetText(snapshot.fiveHour))")
-                Text("주간 한도  \(model.textBar(snapshot.sevenDay))  \(model.percentText(snapshot.sevenDay))   \(model.resetText(snapshot.sevenDay))")
+                usageRow("5시간 한도", snapshot.fiveHour)
+                usageRow("주간 한도", snapshot.sevenDay)
                 ForEach(snapshot.scoped, id: \.name) { item in
-                    Text("\(item.name) 주간 한도  \(model.textBar(item.window))  \(model.percentText(item.window))   \(model.resetText(item.window))")
+                    usageRow("\(item.name) 주간 한도", item.window)
                 }
                 if let updated = snapshot.updatedAt {
-                    Text("\(updated.formatted(.dateTime.month().day().hour().minute())) 기준")
+                    Text("\(model.shortDate(updated)) 기준")
                 }
             } else {
                 Text("아직 기록이 없습니다. Claude Code를 한 번 사용하면 채워집니다.")
