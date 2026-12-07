@@ -61,18 +61,34 @@ final class UsageModel: ObservableObject {
     /// Claude's brand orange (#D97757).
     static let claudeOrange = NSColor(srgbRed: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255, alpha: 1)
 
-    /// A coloured bar for one row of the menu.
-    func menuBar(_ window: UsageWindow?) -> NSImage {
+    private static let nameAttributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.menuFont(ofSize: 0),
+        .foregroundColor: NSColor.labelColor,
+    ]
+
+    /// Width of the name column, so the bars of every row start at the same place.
+    var nameColumnWidth: CGFloat {
+        let names = ["5시간", "주간"] + (snapshot?.scoped.map(\.name) ?? [])
+        return names.map { ($0 as NSString).size(withAttributes: UsageModel.nameAttributes).width }.max() ?? 0
+    }
+
+    /// The name and a coloured bar for one row of the menu, drawn as one picture so the name comes first.
+    func menuBar(_ name: String, _ window: UsageWindow?) -> NSImage {
         let percent = window?.percent(at: now) ?? 0
-        let size = NSSize(width: 90, height: 12)
+        let nameWidth = ceil(nameColumnWidth) + 10
+        let barWidth: CGFloat = 180
+        let size = NSSize(width: nameWidth + barWidth, height: 18)
         let image = NSImage(size: size, flipped: true) { _ in
-            let track = NSRect(x: 0, y: 1, width: size.width, height: 10)
+            let label = name as NSString
+            let textHeight = label.size(withAttributes: UsageModel.nameAttributes).height
+            label.draw(at: NSPoint(x: 0, y: (size.height - textHeight) / 2), withAttributes: UsageModel.nameAttributes)
+            let track = NSRect(x: nameWidth, y: 3, width: barWidth, height: 12)
             NSColor.labelColor.withAlphaComponent(0.15).setFill()
-            NSBezierPath(roundedRect: track, xRadius: 5, yRadius: 5).fill()
+            NSBezierPath(roundedRect: track, xRadius: 6, yRadius: 6).fill()
             if percent > 0 {
                 UsageModel.claudeOrange.setFill()
-                let fill = NSRect(x: 0, y: 1, width: max(10, track.width * percent / 100), height: 10)
-                NSBezierPath(roundedRect: fill, xRadius: 5, yRadius: 5).fill()
+                let fill = NSRect(x: track.minX, y: track.minY, width: max(12, track.width * percent / 100), height: 12)
+                NSBezierPath(roundedRect: fill, xRadius: 6, yRadius: 6).fill()
             }
             return true
         }
@@ -80,8 +96,8 @@ final class UsageModel: ObservableObject {
         return image
     }
 
-    func rowText(_ name: String, _ window: UsageWindow?) -> String {
-        "\(name)  \(percentText(window))   \(resetText(window))"
+    func rowText(_ window: UsageWindow?) -> String {
+        "\(percentText(window))   \(resetText(window))"
     }
 
     func shortDate(_ date: Date) -> String {
@@ -132,7 +148,7 @@ final class UsageModel: ObservableObject {
     func resetText(_ window: UsageWindow?) -> String {
         guard let window, let reset = window.resetsAt else { return "" }
         if window.hasReset(at: now) { return "초기화됨" }
-        return "\(shortDate(reset)) · \(remainingText(until: reset))"
+        return "\(shortDate(reset)) / \(remainingText(until: reset))"
     }
 
     func remainingText(until reset: Date) -> String {
@@ -140,9 +156,9 @@ final class UsageModel: ObservableObject {
         let days = minutes / (24 * 60)
         let hours = minutes % (24 * 60) / 60
         let mins = minutes % 60
-        if days > 0 { return "\(days)일 \(hours)시간 남음" }
-        if hours > 0 { return "\(hours)시간 \(mins)분 남음" }
-        return "\(mins)분 남음"
+        if days > 0 { return "\(days)일 \(hours)시간" }
+        if hours > 0 { return "\(hours)시간 \(mins)분" }
+        return "\(mins)분"
     }
 }
 
@@ -156,9 +172,9 @@ struct ClaudeUsageApp: App {
             model.openUsageSettings()
         } label: {
             Label {
-                Text(model.rowText(name, window))
+                Text(model.rowText(window))
             } icon: {
-                Image(nsImage: model.menuBar(window))
+                Image(nsImage: model.menuBar(name, window))
             }
         }
     }
@@ -166,10 +182,10 @@ struct ClaudeUsageApp: App {
     var body: some Scene {
         MenuBarExtra {
             if let snapshot = model.snapshot {
-                usageRow("5시간 한도", snapshot.fiveHour)
-                usageRow("주간 한도", snapshot.sevenDay)
+                usageRow("5시간", snapshot.fiveHour)
+                usageRow("주간", snapshot.sevenDay)
                 ForEach(snapshot.scoped, id: \.name) { item in
-                    usageRow("\(item.name) 주간 한도", item.window)
+                    usageRow(item.name, item.window)
                 }
                 if let updated = snapshot.updatedAt {
                     Text("\(model.shortDate(updated)) 기준")
